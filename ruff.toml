@@ -1,0 +1,14 @@
+# match black
+line-length = 79
+target-version = "py312"
+[lint]
+select = ["E", "F", "SIM", "N", "I", "B"]
+# Allow capital letters in argument, local, class, and global variable names.
+ignore = ["E501", "B005", "N803", "N806", "N812", "N815", "N816"]
+
+[format]
+line-ending = "lf"
+docstring-code-line-length = "dynamic"
+
+[lint.flake8-unused-arguments]
+ignore-variadic-names = true
