@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+.DS_Store
+artifacts/
+MAGFiLO_1.0_Kaggle_2026/
+
+# Generated experiment output
+checkpoints/*
+!checkpoints/.gitkeep
+diagrams/*
+!diagrams/.gitkeep
+logs/*
+!logs/.gitkeep
+.ruff_cache/
