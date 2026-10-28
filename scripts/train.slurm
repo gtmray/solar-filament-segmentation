@@ -50,7 +50,7 @@ PY
 
 # Run training
 # Shared CLI options must precede the subcommand (run).
-uv run --locked --extra detection solar-filament \
+uv run --extra detection solar-filament \
   --data-root "filament-data/MAGFiLO_1.0_Kaggle_2026" \
   --model-set all --ensemble --device cuda run
 # uv run --extra detection solar-filament \
