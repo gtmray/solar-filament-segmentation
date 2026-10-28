@@ -32,11 +32,27 @@ pwd
 echo "GPU:"
 nvidia-smi
 
+# Exercise CUDA and cuDNN on the allocated GPU before preparing the dataset.
+uv run --locked --extra detection python - <<'PY'
+import torch
+
+print(f"PyTorch: {torch.__version__}; CUDA build: {torch.version.cuda}", flush=True)
+if not torch.cuda.is_available():
+    raise RuntimeError("CUDA is unavailable in this GPU allocation")
+print(f"GPU: {torch.cuda.get_device_name(0)}", flush=True)
+print(f"Compiled architectures: {torch.cuda.get_arch_list()}", flush=True)
+print(f"cuDNN: {torch.backends.cudnn.version()}", flush=True)
+layer = torch.nn.Conv2d(1, 4, 3, padding=1).cuda()
+layer(torch.randn(2, 1, 32, 32, device="cuda")).square().mean().backward()
+torch.cuda.synchronize()
+print("CUDA convolution forward/backward passed", flush=True)
+PY
+
 # Run training
 # Shared CLI options must precede the subcommand (run).
-uv run --extra detection solar-filament \
+uv run --locked --extra detection solar-filament \
   --data-root "filament-data/MAGFiLO_1.0_Kaggle_2026" \
-  --model-set all --ensemble run
+  --model-set all --ensemble --device cuda run
 # uv run --extra detection solar-filament \
 #   --data-root "filament-data/MAGFiLO_1.0_Kaggle_2026" \
 #   --model-set all --ensemble --folds 0,1 --epochs 12 \
