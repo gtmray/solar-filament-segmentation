@@ -33,8 +33,10 @@ echo "GPU:"
 nvidia-smi
 
 # Run training
-uv run solar-filament models
-
+# uv run --extra detection solar-filament --model-set all --ensemble run
+uv run --extra detection solar-filament \
+  --model-set all --ensemble --folds 0,1 --epochs 12 \
+  --detector-epochs 12 run
 echo "========================================"
 echo "Finished: $(date)"
 echo "========================================"
