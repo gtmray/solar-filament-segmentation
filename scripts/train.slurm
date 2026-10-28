@@ -33,10 +33,9 @@ echo "GPU:"
 nvidia-smi
 
 # Run training
-uv run --extra detection solar-filament --model-set all --ensemble run \
---data-root /home/user/r/rgautam4/solar-filament-segmentation/filament-data/MAGFiLO_1.0_Kaggle_2026
+uv run --extra detection solar-filament --model-set all --ensemble run --data-root "filament-data/MAGFiLO_1.0_Kaggle_2026"
 # uv run --extra detection solar-filament \
-#   --data-root "$SLURM_SUBMIT_DIR/filament-data/MAGFiLO_1.0_Kaggle_2026" \
+#   --data-root "filament-data/MAGFiLO_1.0_Kaggle_2026" \
 #   --model-set all --ensemble --folds 0,1 --epochs 12 \
 #   --detector-epochs 12 run
 
