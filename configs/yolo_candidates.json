@@ -1,0 +1,18 @@
+{
+  "candidate_fallback": true,
+  "candidate_padding": 0.25,
+  "detector_confidence": 0.1,
+  "detector_epochs": 40,
+  "detector_image_size": 1280,
+  "detector_model": "yolo26s.pt",
+  "folds": [
+    0,
+    1
+  ],
+  "loss": "structural",
+  "models": [
+    "unetpp-efficientnet-b4",
+    "yolo26-unetpp-efficientnet-b4"
+  ],
+  "profile": "balanced"
+}
