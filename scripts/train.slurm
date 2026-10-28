@@ -33,7 +33,10 @@ echo "GPU:"
 nvidia-smi
 
 # Run training
-uv run --extra detection solar-filament --model-set all --ensemble run --data-root "filament-data/MAGFiLO_1.0_Kaggle_2026"
+# Shared CLI options must precede the subcommand (run).
+uv run --extra detection solar-filament \
+  --data-root "filament-data/MAGFiLO_1.0_Kaggle_2026" \
+  --model-set all --ensemble run
 # uv run --extra detection solar-filament \
 #   --data-root "filament-data/MAGFiLO_1.0_Kaggle_2026" \
 #   --model-set all --ensemble --folds 0,1 --epochs 12 \
