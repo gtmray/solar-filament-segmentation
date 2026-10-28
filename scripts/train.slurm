@@ -51,6 +51,7 @@ PY
 # Run training
 # Shared CLI options must precede the subcommand (run).
 uv run --extra detection solar-filament \
+  --config configs/v100.json \
   --data-root "filament-data/MAGFiLO_1.0_Kaggle_2026" \
   --model-set all --ensemble --device cuda run
 # uv run --extra detection solar-filament \
