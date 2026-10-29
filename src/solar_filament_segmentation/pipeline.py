@@ -10,6 +10,7 @@ import sys
 import time
 from contextlib import suppress
 from dataclasses import asdict, dataclass
+from functools import partial
 from pathlib import Path
 
 import cv2
@@ -20,11 +21,15 @@ from loguru import logger
 from .config import Config
 from .data import FilamentRepository, assign_folds, audit_dataset, fold_records
 from .evaluation import calibrate
-from .inference import average_checkpoints_to_cache
+from .inference import SlidingWindowPredictor, average_checkpoints_to_cache
 from .models.registry import expand_models, model_name
 from .postprocessing import PostprocessConfig
 from .runtime import Runtime
-from .submission import write_submission
+from .submission import (
+    EmptySubmissionError,
+    write_prediction_submission,
+    write_submission,
+)
 from .training import FoldTrainer
 from .utils import file_sha256
 from .viz import (
@@ -255,6 +260,7 @@ def train(experiment: Experiment) -> list[Path]:
                 e.records,
                 e.runtime,
                 e.checkpoint_dir,
+                submission_callback=partial(submit_epoch, e, encoder, fold),
             ).fit()
             if e.config.candidate_mode == "yolo":
                 from .models.candidates import train_detector
@@ -268,6 +274,81 @@ def train(experiment: Experiment) -> list[Path]:
         plot_detector_training(paths, e.diagram_dir)
     logger.info("Ready: {} selected EMA checkpoints", len(paths))
     return paths
+
+
+def submit_epoch(experiment, encoder, fold, model, epoch) -> Path | None:
+    """Export the current fold's EMA weights without waiting for calibration."""
+    e = experiment
+    selected = (
+        e.test_paths[: e.config.max_test_images]
+        if e.config.max_test_images
+        else e.test_paths
+    )
+    prefix = (
+        "smoke_submission" if e.config.profile == "smoke" else "submission"
+    )
+    suffix = "_DO_NOT_SUBMIT" if e.config.profile == "smoke" else ""
+    output = (
+        e.run_dir
+        / "epoch_submissions"
+        / f"{encoder.replace('/', '_')}_fold{fold}"
+        / f"{prefix}_{model_name(e.config)}_{epoch}{suffix}.csv"
+    )
+    logger.info(
+        "Epoch {}: exporting current EMA for {} fold {} to {}",
+        epoch,
+        model_name(e.config),
+        fold,
+        output,
+    )
+    predictor = SlidingWindowPredictor(model, e.config, e.runtime)
+
+    def predictions():
+        for source in sorted(selected):
+            image = cv2.imread(str(source), cv2.IMREAD_GRAYSCALE)
+            if image is None or image.shape != (2048, 2048):
+                raise ValueError(f"Invalid input image: {source}")
+            yield source.name, predictor(image)
+
+    params = PostprocessConfig()
+    try:
+        audit = write_prediction_submission(
+            predictions(),
+            params,
+            output,
+            allow_empty=e.config.profile == "smoke",
+        )
+    except EmptySubmissionError:
+        logger.warning(
+            "Epoch {}: no filaments predicted for {} fold {}; continuing training without a CSV",
+            epoch,
+            model_name(e.config),
+            fold,
+        )
+        return None
+    if set(audit.filename) != {p.name for p in selected}:
+        raise ValueError("Epoch submission did not process every test image")
+    (output.with_name(f"{output.stem}_manifest.json")).write_text(
+        json.dumps(
+            {
+                "profile": e.config.profile,
+                "model": model_name(e.config),
+                "encoder": encoder,
+                "fold": fold,
+                "epoch": epoch,
+                "weights": "current_ema",
+                "candidate_mode": "full_frame",
+                "postprocessing": asdict(params),
+                "calibrated": False,
+                "test_images": len(audit),
+                "submission_rows": int(audit.predicted_instances.sum()),
+                "csv_sha256": file_sha256(output),
+            },
+            indent=2,
+        )
+    )
+    logger.info("Epoch {} CSV ready: {}", epoch, output)
+    return output
 
 
 def evaluate(experiment: Experiment) -> PostprocessConfig:

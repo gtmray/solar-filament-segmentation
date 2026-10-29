@@ -47,6 +47,9 @@ class FoldTrainer:
         Shared device, precision, and fallback state.
     checkpoint_dir : str or pathlib.Path
         Experiment subdirectory under the checkpoint root.
+    submission_callback : callable, optional
+        Called with the current EMA model and one-based epoch every 10 epochs,
+        before saving the resumable checkpoint, when run_submission is enabled.
     """
 
     def __init__(
@@ -58,9 +61,12 @@ class FoldTrainer:
         records,
         runtime,
         checkpoint_dir,
+        *,
+        submission_callback=None,
     ):
         self.encoder, self.fold, self.cfg = encoder, fold, config
         self.repo, self.records, self.runtime = repository, records, runtime
+        self.submission_callback = submission_callback
         self.directory = (
             Path(checkpoint_dir) / f"{encoder.replace('/', '_')}_fold{fold}"
         )
@@ -366,6 +372,12 @@ class FoldTrainer:
             )
             history.append(entry)
             completed = stop_reason is not None
+            if (
+                self.cfg.run_submission
+                and self.submission_callback is not None
+                and (epoch + 1) % 10 == 0
+            ):
+                self.submission_callback(ema.model, epoch + 1)
             atomic_torch_save(
                 {
                     "model": cpu_state(model),

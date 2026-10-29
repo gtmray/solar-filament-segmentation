@@ -13,6 +13,10 @@ from tqdm import tqdm
 from .postprocessing import labels_to_rles, reconstruct_instances
 
 
+class EmptySubmissionError(RuntimeError):
+    """A real submission must contain at least one predicted filament."""
+
+
 def write_submission(
     probability_paths, params, output_path, *, allow_empty=False
 ):
@@ -34,6 +38,24 @@ def write_submission(
     pandas.DataFrame
         Per-image audit including predicted instance counts.
     """
+    predictions = (
+        (filename, np.load(path))
+        for filename, path in sorted(probability_paths.items())
+    )
+    return write_prediction_submission(
+        predictions, params, output_path, allow_empty=allow_empty
+    )
+
+
+def write_prediction_submission(
+    predictions, params, output_path, *, allow_empty=False
+):
+    """Stream (filename, probability array) pairs through the verified CSV writer.
+
+    Consume each native-resolution prediction once, without requiring a disk
+    cache or retaining the full test set in memory. The CSV format, atomic
+    replacement, RLE validation, and empty-output policy match write_submission.
+    """
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     temporary = output_path.with_suffix(".tmp.csv")
@@ -43,10 +65,10 @@ def write_submission(
             stream, fieldnames=["filament_id", "segmentation_rle"]
         )
         writer.writeheader()
-        for filename, probability_path in tqdm(
-            sorted(probability_paths.items()), desc="Encode and validate CSV"
+        for filename, probabilities in tqdm(
+            predictions, desc="Encode and validate CSV"
         ):
-            p = np.load(probability_path).astype(np.float32)
+            p = probabilities.astype(np.float32, copy=False)
             if not (p.shape == (3, 2048, 2048)):
                 raise ValueError(
                     "Submission probabilities must have shape (3, 2048, 2048)"
@@ -88,7 +110,8 @@ def write_submission(
                 }
             )
     if not seen_ids and not allow_empty:
-        raise RuntimeError(
+        temporary.unlink()
+        raise EmptySubmissionError(
             "The model predicted no filaments. Inspect validation and thresholds before submitting."
         )
     # Read the actual CSV back through a parser; validate fields and every RLE.
@@ -103,7 +126,7 @@ def write_submission(
         raise ValueError(
             "Submission row count differs from the number of predicted instances"
         )
-    valid_stems = {Path(filename).stem for filename in probability_paths}
+    valid_stems = {Path(entry["filename"]).stem for entry in audit}
     for row in rows:
         stem, suffix = row["filament_id"].rsplit("_", 1)
         if not (stem in valid_stems and suffix.isdigit()):
