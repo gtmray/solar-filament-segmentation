@@ -10,7 +10,6 @@
 
 #SBATCH --gres=gpu:V100:1
 #SBATCH --mem=64G
-#SBATCH --time=24:00:00
 
 #SBATCH --output=slurm_output/%j/output.out
 #SBATCH --error=slurm_output/%j/output.out
@@ -48,15 +47,15 @@ torch.cuda.synchronize()
 print("CUDA convolution forward/backward passed", flush=True)
 PY
 
-# Run training
+# Run U-Net++ with an EfficientNet-B4 encoder.
 # Shared CLI options must precede the subcommand (run).
 uv run --extra detection solar-filament \
   --config configs/v100.json \
   --data-root "filament-data/MAGFiLO_1.0_Kaggle_2026" \
-  --model-set all --ensemble --device cuda run
+  --models unetpp-efficientnet-b4 --device cuda run
 # uv run --extra detection solar-filament \
 #   --data-root "filament-data/MAGFiLO_1.0_Kaggle_2026" \
-#   --model-set all --ensemble --folds 0,1 --epochs 12 \
+#   --models unetpp-efficientnet-b4 --folds 0,1 --epochs 12 \
 #   --detector-epochs 12 run
 
 echo "========================================"

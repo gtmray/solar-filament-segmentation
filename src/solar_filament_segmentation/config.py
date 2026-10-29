@@ -47,8 +47,8 @@ class Config:
     checkpoint_root: str = "checkpoints"
     diagram_root: str = "diagrams"
     seed: int = 2026
-    n_folds: int = 5
-    folds: tuple[int, ...] = (0, 1, 2, 3, 4)
+    n_folds: int = 2
+    folds: tuple[int, ...] = (0, 1)
     model_architecture: str = "residual_attention_unet_v1"
     encoders: tuple[str, ...] = ("resnet34", "resnet50")
     models: tuple[str, ...] = ()  # Named presets or smp:architecture:encoder
@@ -61,7 +61,7 @@ class Config:
     validation_patches: int = 8
     candidate_mode: str = "full_frame"
     detector_model: str = "yolo26s.pt"
-    detector_epochs: int = 40
+    detector_epochs: int = 20
     detector_image_size: int = 1280
     detector_confidence: float = 0.1
     candidate_padding: float = 0.25
@@ -71,10 +71,10 @@ class Config:
     cudnn_enabled: bool = True
     cudnn_benchmark: bool = False
     cuda_engine_fallback: bool = True
-    epochs: int = 40
+    epochs: int = 20
     steps_per_epoch: int = 200
     tile_size: int = 768
-    batch_size: int = 2
+    batch_size: int = 16
     accumulation: int = 2
     encoder_lr: float = 3e-5
     decoder_lr: float = 3e-4
@@ -82,7 +82,7 @@ class Config:
     warmup_epochs: int = 2
     early_stopping: bool = True
     patience: int = (
-        5  # consecutive validation events without meaningful PQ improvement
+        3  # consecutive validation events without meaningful PQ improvement
     )
     min_delta: float = (
         1e-3  # absolute macro-PQ improvement that resets patience
@@ -101,7 +101,7 @@ class Config:
     context_probability: float = 0.15
     embargo_days: int = 3
     overlap: int = 192
-    inference_batch_size: int = 2
+    inference_batch_size: int = 16
     tta_flips: bool = True
     workers: int = 0  # portable in notebooks, including macOS/Windows
     ema_decay: float = 0.995
@@ -277,7 +277,7 @@ class Config:
                 steps_per_epoch=2,
                 tile_size=128,
                 overlap=32,
-                batch_size=2,
+                batch_size=16,
                 accumulation=1,
                 val_every=1,
                 checkpoint_val_images=1,
