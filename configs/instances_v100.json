@@ -1,0 +1,21 @@
+{
+  "accumulation": 4,
+  "batch_size": 1,
+  "crop_size": 384,
+  "cuda_amp": true,
+  "detector_epochs": 40,
+  "detector_lr": 0.0001,
+  "fold": 0,
+  "image_size": 1536,
+  "n_folds": 5,
+  "patience": 8,
+  "pretrained": true,
+  "refiner_batch_size": 8,
+  "refiner_epochs": 20,
+  "refiner_lr": 0.0003,
+  "refiner_samples": 2000,
+  "resume": true,
+  "selection_images": 24,
+  "val_every": 2,
+  "workers": 4
+}

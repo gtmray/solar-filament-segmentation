@@ -11,8 +11,8 @@
 #SBATCH --gres=gpu:V100:1
 #SBATCH --mem=64G
 
-#SBATCH --output=slurm_output/%j/output.out
-#SBATCH --error=slurm_output/%j/output.out
+#SBATCH --output=slurm-%j.out
+#SBATCH --error=slurm-%j.out
 
 set -euo pipefail
 
@@ -32,13 +32,14 @@ echo "GPU:"
 nvidia-smi
 
 # Exercise CUDA and cuDNN on the allocated GPU before preparing the dataset.
-uv run --locked --extra detection python - <<'PY'
+uv run --locked python - <<'PY'
 import torch
 
 print(f"PyTorch: {torch.__version__}; CUDA build: {torch.version.cuda}", flush=True)
 if not torch.cuda.is_available():
     raise RuntimeError("CUDA is unavailable in this GPU allocation")
 print(f"GPU: {torch.cuda.get_device_name(0)}", flush=True)
+print(f"GPU memory: {torch.cuda.get_device_properties(0).total_memory / 2**30:.1f} GiB", flush=True)
 print(f"Compiled architectures: {torch.cuda.get_arch_list()}", flush=True)
 print(f"cuDNN: {torch.backends.cudnn.version()}", flush=True)
 layer = torch.nn.Conv2d(1, 4, 3, padding=1).cuda()
@@ -47,16 +48,16 @@ torch.cuda.synchronize()
 print("CUDA convolution forward/backward passed", flush=True)
 PY
 
-# Run U-Net++ with an EfficientNet-B4 encoder.
-# Shared CLI options must precede the subcommand (run).
-uv run --extra detection solar-filament \
-  --config configs/v100.json \
-  --data-root "filament-data/MAGFiLO_1.0_Kaggle_2026" \
-  --models unetpp-efficientnet-b4 --device cuda run
-# uv run --extra detection solar-filament \
-#   --data-root "filament-data/MAGFiLO_1.0_Kaggle_2026" \
-#   --models unetpp-efficientnet-b4 --folds 0,1 --epochs 12 \
-#   --detector-epochs 12 run
+DATASET_ROOT="${SOLAR_DATA_ROOT:-filament-data/MAGFiLO_1.0_Kaggle_2026}"
+if [[ ! -d "$DATASET_ROOT" && -d "MAGFiLO_1.0_Kaggle_2026" ]]; then
+  DATASET_ROOT="MAGFiLO_1.0_Kaggle_2026"
+fi
+
+# One-channel instance detector, crop refiner, held-out PQ calibration, and CSV.
+# Rerunning the same configuration resumes completed epochs and cached predictions.
+uv run --locked python -m solar_filament_segmentation.instance_pipeline \
+  --config configs/instances_v100.json \
+  --data-root "$DATASET_ROOT" --device cuda run
 
 echo "========================================"
 echo "Finished: $(date)"

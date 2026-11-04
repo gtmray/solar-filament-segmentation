@@ -24,7 +24,7 @@ class PostprocessConfig:
     boundary_threshold: float = 0.5
     distance_threshold: float = 0.1
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         for name in (
             "threshold",
             "min_confidence",
@@ -41,11 +41,20 @@ class PostprocessConfig:
             raise ValueError(
                 "min_area must be positive and closing_radius nonnegative"
             )
-        if self.method not in {"components", "watershed"}:
-            raise ValueError("method must be components or watershed")
+        if self.method not in {"components", "watershed", "hysteresis"}:
+            raise ValueError(
+                "method must be components, watershed, or hysteresis"
+            )
+        if (
+            self.method == "hysteresis"
+            and self.seed_threshold < self.threshold
+        ):
+            raise ValueError("hysteresis seed_threshold must be >= threshold")
 
 
-def reconstruct_instances(probabilities, params):
+def reconstruct_instances(
+    probabilities: np.ndarray, params: PostprocessConfig
+) -> np.ndarray:
     """Convert three probability maps into disjoint, individually scored masks.
 
     Parameters
@@ -93,6 +102,10 @@ def reconstruct_instances(probabilities, params):
         components = watershed(
             0.6 * boundary - 0.4 * distance, markers, mask=binary
         ).astype(np.int32)
+    elif params.method == "hysteresis":
+        seeded = np.unique(components[foreground >= params.seed_threshold])
+        seeded = seeded[seeded > 0]
+        components = np.where(np.isin(components, seeded), components, 0)
     elif params.method != "components":
         raise ValueError(params.method)
     # Remove low-quality objects independently; avoid giant mask stacks in memory.
@@ -111,7 +124,7 @@ def reconstruct_instances(probabilities, params):
     return result
 
 
-def labels_to_rles(labels):
+def labels_to_rles(labels: np.ndarray) -> list[dict]:
     """Encode each nonempty instance with COCO's column-major compressed RLE."""
     rles = []
     for instance_id in np.unique(labels):
