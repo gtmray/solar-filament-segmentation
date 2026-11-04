@@ -23,6 +23,7 @@ from .evaluation import metric_intervals
 from .instance_config import InstanceConfig
 from .instance_detection import predict_instances
 from .instance_postprocessing import (
+    INSTANCE_POSTPROCESSING_VERSION,
     InstanceSelection,
     candidate_rles,
     export_instances,
@@ -389,6 +390,7 @@ def evaluate(experiment: InstanceExperiment) -> None:
         json.dumps(
             {
                 "checkpoint_fingerprint": fingerprint,
+                "postprocessing_version": INSTANCE_POSTPROCESSING_VERSION,
                 "settings": asdict(params),
                 "reporting": summary,
                 "calibration_best_pq": float(table.iloc[0].macro_pq),
@@ -416,6 +418,13 @@ def submit(experiment: InstanceExperiment) -> Path:
     ):
         raise ValueError(
             "Checkpoints changed after calibration; run evaluate again"
+        )
+    if (
+        manifest.get("postprocessing_version")
+        != INSTANCE_POSTPROCESSING_VERSION
+    ):
+        raise ValueError(
+            "Instance postprocessing changed after calibration; run evaluate again"
         )
     params = InstanceSelection(**manifest["settings"])
     config, runtime = experiment.config, experiment.runtime
@@ -478,6 +487,7 @@ def submit(experiment: InstanceExperiment) -> Path:
         json.dumps(
             {
                 "checkpoint_fingerprint": manifest["checkpoint_fingerprint"],
+                "postprocessing_version": INSTANCE_POSTPROCESSING_VERSION,
                 "postprocessing": asdict(params),
                 "held_out_metrics": manifest["reporting"],
                 "test_images": len(audit),

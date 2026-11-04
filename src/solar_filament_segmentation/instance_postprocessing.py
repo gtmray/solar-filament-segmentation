@@ -13,6 +13,9 @@ from pycocotools import mask as mask_utils
 
 from .metrics import ground_truth_rles, instance_metrics
 from .submission import EmptySubmissionError
+from .submission_repair import validate_submission
+
+INSTANCE_POSTPROCESSING_VERSION = "disjoint-v1"
 
 
 @dataclass(frozen=True)
@@ -55,9 +58,12 @@ def candidate_rles(
     Returns
     -------
     list of dict
-        Independent COCO RLEs, allowing genuine overlap between instances.
+        Disjoint COCO RLEs. Higher-confidence detections own shared pixels;
+        disconnected pieces retain one instance ID.
     """
     kept: list[dict] = []
+    accepted: list[dict] = []
+    occupied = np.zeros(shape, dtype=bool)
     for candidate in sorted(
         candidates, key=lambda item: item["score"], reverse=True
     ):
@@ -77,11 +83,19 @@ def candidate_rles(
         full_mask = np.zeros(shape, dtype=np.uint8, order="F")
         full_mask[y0:y1, x0:x1] = binary
         rle = mask_utils.encode(full_mask)
-        if kept and np.any(
-            mask_utils.iou([rle], kept, [0] * len(kept)) > params.nms_iou
+        if accepted and np.any(
+            mask_utils.iou([rle], accepted, [0] * len(accepted))
+            > params.nms_iou
         ):
             continue
-        kept.append(rle)
+        available = ~occupied[y0:y1, x0:x1]
+        binary = binary & available
+        if binary.sum() < params.min_area:
+            continue
+        accepted.append(rle)
+        full_mask[y0:y1, x0:x1] = binary
+        kept.append(mask_utils.encode(full_mask))
+        occupied[y0:y1, x0:x1] |= binary
     return kept
 
 
@@ -187,7 +201,11 @@ def export_instances(
         raise EmptySubmissionError(
             "No filament detections; inspect validation before submitting"
         )
-    temporary.replace(output)
+    try:
+        validate_submission(temporary, allow_empty=allow_empty)
+        temporary.replace(output)
+    finally:
+        temporary.unlink(missing_ok=True)
     table = pd.DataFrame(audit)
     table.to_csv(output.with_name(f"{output.stem}_audit.csv"), index=False)
     return table
