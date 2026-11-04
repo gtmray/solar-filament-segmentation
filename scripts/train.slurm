@@ -11,8 +11,8 @@
 #SBATCH --gres=gpu:V100:1
 #SBATCH --mem=64G
 
-#SBATCH --output=slurm-%j.out
-#SBATCH --error=slurm-%j.out
+#SBATCH --output=slurm_output/slurm-%j.out
+#SBATCH --error=slurm_output/slurm-%j.out
 
 set -euo pipefail
 
