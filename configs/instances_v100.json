@@ -7,7 +7,7 @@
   "detector_lr": 0.0001,
   "fold": 0,
   "image_size": 1536,
-  "n_folds": 5,
+  "n_folds": 1,
   "patience": 8,
   "pretrained": true,
   "refiner_batch_size": 16,
@@ -17,5 +17,9 @@
   "resume": true,
   "selection_images": 24,
   "val_every": 2,
-  "workers": 4
+  "workers": 4,
+  "yearly_train_end": "09-16",
+  "yearly_train_start": "02-15",
+  "yearly_val_end": "01-31",
+  "yearly_val_start": "10-01"
 }
