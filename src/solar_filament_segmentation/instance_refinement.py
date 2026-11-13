@@ -14,6 +14,11 @@ from torch.nn import functional as F
 from torch.utils.data import Dataset
 
 from .config import Config
+from .data.augmentation import (
+    AUGMENTATION_RECIPES,
+    augment_geometry,
+    augment_intensity,
+)
 from .data.preprocessing import normalize_gray
 
 if TYPE_CHECKING:
@@ -101,10 +106,12 @@ def _extract(image: np.ndarray, box: Box) -> np.ndarray:
     return result
 
 
-def _degrade_mask(target: np.ndarray) -> np.ndarray:
+def _degrade_mask(target: np.ndarray, resolution: int = 28) -> np.ndarray:
     height, width = target.shape
     coarse = cv2.resize(
-        cv2.resize(target, (28, 28), interpolation=cv2.INTER_AREA),
+        cv2.resize(
+            target, (resolution, resolution), interpolation=cv2.INTER_AREA
+        ),
         (width, height),
         interpolation=cv2.INTER_LINEAR,
     )
@@ -151,6 +158,7 @@ def make_refinement_sample(
     crop_size: int = 384,
     *,
     augment: bool = True,
+    augmentation: str = "basic",
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Prepare one selected instance while retaining neighboring background.
 
@@ -164,12 +172,17 @@ def make_refinement_sample(
         Network crop width and height. Small instances retain native scale.
     augment : bool, optional
         Jitter geometry, intensities, and synthetic coarse-mask guidance.
+    augmentation : {"basic", "solar_v1"}, optional
+        Training recipe. Solar guidance mixes 28-, 40-, and 56-pixel masks to
+        cover coarse errors and the detector's native 56-pixel ROI resolution.
 
     Returns
     -------
     tuple of torch.Tensor
         Two-channel input and one-channel target tensors.
     """
+    if augmentation not in AUGMENTATION_RECIPES:
+        raise ValueError(f"Unknown augmentation recipe: {augmentation}")
     yy, xx = np.nonzero(instance_mask)
     if not len(xx):
         raise ValueError("Refinement requires a nonempty instance mask")
@@ -187,7 +200,11 @@ def make_refinement_sample(
         (crop_size,) * 2,
         interpolation=cv2.INTER_NEAREST,
     ).astype(np.float32)
-    if augment:
+    if augment and augmentation == "solar_v1":
+        image, masks = augment_geometry(image, [target])
+        target = masks[0].astype(np.float32)
+        image = augment_intensity(image)
+    elif augment:
         rotation = random.randrange(4)
         image, target = np.rot90(image, rotation), np.rot90(target, rotation)
         if random.random() < 0.5:
@@ -201,7 +218,10 @@ def make_refinement_sample(
         if random.random() < 0.2:
             image = cv2.GaussianBlur(image, (3, 3), random.uniform(0.2, 0.8))
     coarse = (
-        _degrade_mask(np.ascontiguousarray(target))
+        _degrade_mask(
+            np.ascontiguousarray(target),
+            random.choice((28, 40, 56)) if augmentation == "solar_v1" else 28,
+        )
         if augment
         else target.copy()
     )
@@ -221,7 +241,11 @@ class InstanceRefinementDataset(Dataset):
         crop_size: int = 384,
         samples: int = 1000,
         preprocessing_config: object | None = None,
+        augmentation: str = "basic",
     ) -> None:
+        if augmentation not in AUGMENTATION_RECIPES:
+            raise ValueError(f"Unknown augmentation recipe: {augmentation}")
+        self.augmentation = augmentation
         if crop_size < 32 or crop_size % 32:
             raise ValueError("crop_size must be positive and divisible by 32")
         if samples < 1:
@@ -248,7 +272,10 @@ class InstanceRefinementDataset(Dataset):
                     self.repository.image(filename), self.preprocessing_config
                 )
                 return make_refinement_sample(
-                    image, random.choice(masks), self.crop_size
+                    image,
+                    random.choice(masks),
+                    self.crop_size,
+                    augmentation=self.augmentation,
                 )
         raise ValueError("Could not sample a nonempty refinement instance")
 

@@ -19,6 +19,7 @@ from loguru import logger
 from tqdm import tqdm
 
 from .data import FilamentRepository, assign_folds, audit_dataset, fold_records
+from .data.augmentation import AUGMENTATION_RECIPES
 from .evaluation import metric_intervals
 from .instance_config import InstanceConfig
 from .instance_detection import predict_instances
@@ -527,6 +528,9 @@ def submit(experiment: InstanceExperiment) -> Path:
 @click.option("--detector-epochs", type=click.IntRange(min=1), default=None)
 @click.option("--refiner-epochs", type=click.IntRange(min=0), default=None)
 @click.option(
+    "--augmentation", type=click.Choice(AUGMENTATION_RECIPES), default=None
+)
+@click.option(
     "--smoke",
     is_flag=True,
     help="Tiny wiring check; never a performance estimate.",
@@ -546,6 +550,7 @@ def main(
     workers: int | None,
     detector_epochs: int | None,
     refiner_epochs: int | None,
+    augmentation: str | None,
     smoke: bool,
     stage: str,
 ) -> None:
@@ -578,6 +583,7 @@ def main(
             "workers": workers,
             "detector_epochs": detector_epochs,
             "refiner_epochs": refiner_epochs,
+            "augmentation": augmentation,
         }.items():
             if value is not None:
                 values[key] = value

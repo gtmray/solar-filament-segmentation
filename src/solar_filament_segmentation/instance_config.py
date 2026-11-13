@@ -6,6 +6,7 @@ import math
 from dataclasses import asdict, dataclass
 
 from .config import Config
+from .data.augmentation import AUGMENTATION_RECIPES
 
 
 @dataclass
@@ -44,9 +45,14 @@ class InstanceConfig:
     cuda_amp: bool = True
     smoke: bool = False
     pipeline_version: int = 1
+    augmentation: str = "basic"
 
     def __post_init__(self) -> None:
         self.base_config()
+        if self.augmentation not in AUGMENTATION_RECIPES:
+            raise ValueError(
+                f"augmentation must be one of {AUGMENTATION_RECIPES}"
+            )
         for name in (
             "image_size",
             "max_detections",
@@ -98,9 +104,13 @@ class InstanceConfig:
 
     def signature(self) -> dict:
         """Exclude machine-local output paths and the resume switch from identity."""
-        return {
+        signature = {
             key: value
             for key, value in asdict(self).items()
             if key
             not in {"data_root", "output_root", "checkpoint_root", "resume"}
         }
+        # Preserve existing basic-recipe checkpoint identities.
+        if self.augmentation == "basic":
+            signature.pop("augmentation")
+        return signature
