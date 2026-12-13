@@ -1,0 +1,8 @@
+{
+  "models": [
+    "attention-unet-resnet18",
+    "smp:unet:resnet18"
+  ],
+  "profile": "smoke",
+  "validation_patches": 2
+}
