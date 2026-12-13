@@ -77,7 +77,7 @@ from .models.registry import COMPETITION_MODELS, MODEL_REGISTRY
 @click.option(
     "--folds",
     default=None,
-    help="Yearly split ID; only 0 is supported.",
+    help="Comma-separated fold IDs; evaluation needs 0 plus another fold.",
 )
 @click.option("--tile-size", type=click.IntRange(min=32), default=None)
 @click.option("--overlap", type=click.IntRange(min=0), default=None)

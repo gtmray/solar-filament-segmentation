@@ -152,7 +152,6 @@ def train_instance_stage(
             config.image_size,
             True,
             preprocessing_config=base,
-            augmentation=config.augmentation,
         )
         batch_size = config.batch_size
         collate_fn = collate_instances
@@ -174,7 +173,6 @@ def train_instance_stage(
             config.crop_size,
             config.refiner_samples,
             preprocessing_config=base,
-            augmentation=config.augmentation,
         )
         batch_size, collate_fn = config.refiner_batch_size, None
         parameters = model.parameters()

@@ -80,7 +80,7 @@ def write_comparison(experiments, config):
                 ),
                 "interpretation": "smoke only"
                 if config.profile == "smoke"
-                else "shared yearly validation",
+                else "shared fold-0 holdout",
             }
         )
         tables.append(metrics.assign(model=name).reset_index())
@@ -169,7 +169,7 @@ def write_comparison(experiments, config):
                 "models": table.model.tolist(),
                 "profile": config.profile,
                 "interval": "95% percentile bootstrap over physical observations, experts averaged first",
-                "selection_note": "Yearly validation is shared by tuning and reporting; choosing a winner introduces selection bias.",
+                "selection_note": "Shared holdout supports comparison; choosing a winner on it introduces selection bias.",
                 "runs": [str(e.run_dir) for e in experiments],
             },
             indent=2,

@@ -6,7 +6,6 @@ import math
 from dataclasses import asdict, dataclass
 
 from .config import Config
-from .data.augmentation import AUGMENTATION_RECIPES
 
 
 @dataclass
@@ -17,11 +16,7 @@ class InstanceConfig:
     output_root: str = "artifacts"
     checkpoint_root: str = "checkpoints"
     seed: int = 2026
-    n_folds: int = 1
-    yearly_val_start: str = "10-01"
-    yearly_val_end: str = "01-31"
-    yearly_train_start: str = "02-15"
-    yearly_train_end: str = "09-16"
+    n_folds: int = 5
     fold: int = 0
     embargo_days: int = 3
     image_size: int = 1536
@@ -45,14 +40,10 @@ class InstanceConfig:
     cuda_amp: bool = True
     smoke: bool = False
     pipeline_version: int = 1
-    augmentation: str = "basic"
 
     def __post_init__(self) -> None:
-        self.base_config()
-        if self.augmentation not in AUGMENTATION_RECIPES:
-            raise ValueError(
-                f"augmentation must be one of {AUGMENTATION_RECIPES}"
-            )
+        if self.n_folds < 2 or not 0 <= self.fold < self.n_folds:
+            raise ValueError("fold must be within n_folds (at least two)")
         for name in (
             "image_size",
             "max_detections",
@@ -93,10 +84,6 @@ class InstanceConfig:
             profile="smoke" if self.smoke else "competition",
             n_folds=self.n_folds,
             folds=(self.fold,),
-            yearly_val_start=self.yearly_val_start,
-            yearly_val_end=self.yearly_val_end,
-            yearly_train_start=self.yearly_train_start,
-            yearly_train_end=self.yearly_train_end,
             seed=self.seed,
             embargo_days=self.embargo_days,
             cuda_amp=self.cuda_amp,
@@ -104,13 +91,9 @@ class InstanceConfig:
 
     def signature(self) -> dict:
         """Exclude machine-local output paths and the resume switch from identity."""
-        signature = {
+        return {
             key: value
             for key, value in asdict(self).items()
             if key
             not in {"data_root", "output_root", "checkpoint_root", "resume"}
         }
-        # Preserve existing basic-recipe checkpoint identities.
-        if self.augmentation == "basic":
-            signature.pop("augmentation")
-        return signature

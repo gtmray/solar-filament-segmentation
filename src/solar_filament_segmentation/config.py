@@ -5,7 +5,6 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-from .date_windows import yearly_windows
 from .models.registry import (
     CUSTOM_ARCHITECTURE,
     SMP_ARCHITECTURES,
@@ -39,7 +38,7 @@ class Config:
     ensemble : bool
         Calibrate and export an additional equal-weight cross-model ensemble.
     embargo_days : int
-        Legacy setting; explicit yearly buffer windows determine separation.
+        Remove training images close in time to validation observations.
     """
 
     profile: str = "competition"
@@ -48,13 +47,8 @@ class Config:
     checkpoint_root: str = "checkpoints"
     diagram_root: str = "diagrams"
     seed: int = 2026
-    n_folds: int = 1
-    folds: tuple[int, ...] = (0,)
-    # Inclusive month-day windows; dates outside them are buffer days.
-    yearly_val_start: str = "10-01"
-    yearly_val_end: str = "01-31"
-    yearly_train_start: str = "02-01"
-    yearly_train_end: str = "09-30"
+    n_folds: int = 2
+    folds: tuple[int, ...] = (0, 1)
     model_architecture: str = "residual_attention_unet_v1"
     encoders: tuple[str, ...] = ("resnet34", "resnet50")
     models: tuple[str, ...] = ()  # Named presets or smp:architecture:encoder
@@ -209,16 +203,14 @@ class Config:
             raise ValueError(
                 "overlap must be smaller than tile_size and nonnegative"
             )
-        if self.n_folds != 1 or tuple(self.folds) != (0,):
+        if (
+            self.n_folds < 2
+            or not self.folds
+            or not set(self.folds).issubset(range(self.n_folds))
+        ):
             raise ValueError(
-                "Yearly splitting requires n_folds=1 and folds=(0,)"
+                "folds must be nonempty and within n_folds (at least two)"
             )
-        yearly_windows(
-            self.yearly_train_start,
-            self.yearly_train_end,
-            self.yearly_val_start,
-            self.yearly_val_end,
-        )
         if len(set(self.folds)) != len(self.folds) or len(
             set(self.encoders)
         ) != len(self.encoders):

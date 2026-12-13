@@ -26,11 +26,6 @@ from torchvision.models.detection.rpn import RPNHead
 from torchvision.ops import MultiScaleRoIAlign
 
 from .config import Config
-from .data.augmentation import (
-    AUGMENTATION_RECIPES,
-    augment_geometry,
-    augment_intensity,
-)
 from .data.preprocessing import normalize_gray
 from .data.repository import FilamentRepository
 
@@ -215,8 +210,6 @@ class InstanceDetectionDataset(Dataset):
         Enable random independent-annotator selection and augmentation.
     preprocessing_config : Config, optional
         Full-observation normalization; defaults to the current CLAHE recipe.
-    augmentation : {"basic", "solar_v1"}, optional
-        Training recipe. Evaluation always uses unaugmented observations.
     """
 
     def __init__(
@@ -226,12 +219,8 @@ class InstanceDetectionDataset(Dataset):
         image_size: int = 1536,
         training: bool = True,
         preprocessing_config: Config | None = None,
-        augmentation: str = "basic",
     ) -> None:
         _validate_image_size(image_size)
-        if augmentation not in AUGMENTATION_RECIPES:
-            raise ValueError(f"Unknown augmentation recipe: {augmentation}")
-        self.augmentation = augmentation
         self.groups = list(
             frame.groupby("filename").image_id.apply(list).items()
         )
@@ -253,7 +242,7 @@ class InstanceDetectionDataset(Dataset):
             self.repository.image(filename), self.preprocessing_config
         )
         masks = self.repository.masks(image_id)
-        if self.training and self.augmentation == "basic":
+        if self.training:
             rotation, reflected = random.randrange(4), random.random() < 0.5
 
             def transform(array: NDArray) -> NDArray:
@@ -272,18 +261,6 @@ class InstanceDetectionDataset(Dataset):
                 image = image ** random.uniform(0.85, 1.15)
         shape = _resized_shape(image.shape, self.image_size)
         image = cv2.resize(image, shape[::-1], interpolation=cv2.INTER_AREA)
-        if self.training and self.augmentation == "solar_v1":
-            masks = [
-                cv2.resize(
-                    mask.astype(np.uint8),
-                    shape[::-1],
-                    interpolation=cv2.INTER_NEAREST,
-                )
-                for mask in masks
-            ]
-            image, masks = augment_geometry(image, masks)
-            image = augment_intensity(image)
-            shape = image.shape
         target = _mask_targets(masks, shape)
         target["image_id"] = torch.tensor(index, dtype=torch.int64)
         return torch.from_numpy(

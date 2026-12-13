@@ -1,4 +1,4 @@
-"""Postprocessing calibration and reporting on the fixed yearly validation set."""
+"""Out-of-fold calibration with a separate fold-zero reporting set."""
 
 from __future__ import annotations
 
@@ -159,7 +159,7 @@ def calibrate(repo, observations, oof_paths, cfg, run_dir):
     oof_paths : dict
         Filename to probability cache generated without that image's fold.
     cfg : Config
-        Experiment profile; tuning and reporting share the validation window.
+        Experiment profile; smoke reuses its tiny holdout for calibration.
     run_dir : pathlib.Path
         Destination for calibration and metrics reports.
 
@@ -168,16 +168,14 @@ def calibrate(repo, observations, oof_paths, cfg, run_dir):
     tuple of PostprocessConfig, dict, pandas.DataFrame
         Selected settings, holdout summary, and per-annotator holdout metrics.
     """
-    available = observations[
-        observations.filename.isin(oof_paths) & (observations.fold == 0)
-    ]
-    report_files = sorted(available.filename)
-    calibration_files = report_files
-    if not report_files:
-        raise ValueError("No yearly validation predictions available")
-    if set(oof_paths) != set(report_files):
+    available = observations[observations.filename.isin(oof_paths)]
+    calibration_files = sorted(available.loc[available.fold != 0, "filename"])
+    report_files = sorted(available.loc[available.fold == 0, "filename"])
+    if cfg.profile == "smoke":
+        calibration_files = report_files
+    elif not calibration_files or not report_files:
         raise ValueError(
-            "Prediction caches must contain only validation observations"
+            "Use fold 0 plus at least one other fold for separate calibration/reporting."
         )
 
     best_params, calibration_table = search_postprocessing(
@@ -205,7 +203,7 @@ def calibrate(repo, observations, oof_paths, cfg, run_dir):
     logger.info(
         "SMOKE ONLY — not a performance estimate"
         if cfg.profile == "smoke"
-        else "Yearly validation (also used for postprocessing tuning; not an independent holdout)"
+        else "Fold 0 postprocessing holdout"
     )
     logger.info("Holdout metrics: {}", report_summary)
     report_metrics.to_csv(run_dir / "holdout_metrics.csv", index=False)

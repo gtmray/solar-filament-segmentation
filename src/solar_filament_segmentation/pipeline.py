@@ -120,7 +120,7 @@ def locate_data(explicit: str) -> Path:
 
 
 def prepare(config: Config, device: str | None = None) -> Experiment:
-    """Audit data, assign yearly windows, and record a reproducible run identity.
+    """Audit data, assign grouped folds, and record a reproducible run identity.
 
     Parameters
     ----------
@@ -574,7 +574,11 @@ def execute_stage(config, device=None, stage="run"):
     return experiments
 
 
-def validate_reporting_folds(config: Config) -> None:
-    """Require the single yearly validation partition before training."""
-    if config.n_folds != 1 or tuple(config.folds) != (0,):
-        raise ValueError("Yearly evaluation requires only fold 0 (n_folds=1)")
+def validate_reporting_folds(config):
+    """Reject impossible calibration/reporting selections before long training."""
+    if config.profile != "smoke" and (
+        0 not in config.folds or len(config.folds) < 2
+    ):
+        raise ValueError(
+            "Evaluation needs fold 0 plus at least one other fold for separate calibration/reporting."
+        )
