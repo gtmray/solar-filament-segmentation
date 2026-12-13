@@ -7,9 +7,41 @@ import random
 import cv2
 import numpy as np
 import torch
+from scipy import ndimage as ndi
 from torch.utils.data import Dataset
 
-from .preprocessing import instance_targets, normalize_gray
+from .preprocessing import instance_targets, normalize_gray, solar_support
+
+
+def choose_crop_center(labels, support, config):
+    """Balance instances rather than letting large masks dominate positive crops."""
+    regions = ndi.find_objects(labels)
+    instance_ids = [
+        i for i, region in enumerate(regions, 1) if region is not None
+    ]
+    if instance_ids and random.random() < config.positive_crop_probability:
+        if getattr(config, "positive_sampling", "pixels") == "instances":
+            instance_id = random.choice(instance_ids)
+            region = regions[instance_id - 1]
+            yy, xx = np.nonzero(labels[region] == instance_id)
+            chosen = random.randrange(len(yy))
+            return int(yy[chosen] + region[0].start), int(
+                xx[chosen] + region[1].start
+            )
+        yy, xx = np.nonzero(labels)
+        chosen = random.randrange(len(yy))
+        return int(yy[chosen]), int(xx[chosen])
+    # Rejection sampling avoids allocating all disk pixel coordinates per crop.
+    # Retain some full-frame negatives to expose the limb and acquisition artifacts.
+    on_disk = random.random() < getattr(config, "disk_crop_probability", 0.0)
+    for _ in range(64 if on_disk else 1):
+        cy, cx = (
+            random.randrange(labels.shape[0]),
+            random.randrange(labels.shape[1]),
+        )
+        if not on_disk or support[cy, cx]:
+            return cy, cx
+    return cy, cx
 
 
 class FilamentPatchDataset(Dataset):
@@ -37,7 +69,8 @@ class FilamentPatchDataset(Dataset):
     def __getitem__(self, index):
         filename, annotator_ids = random.choice(self.groups)
         image_id = random.choice(annotator_ids)
-        image = normalize_gray(self.repo.image(filename))
+        raw_image = self.repo.image(filename)
+        image = normalize_gray(raw_image, self.cfg)
         labels = self.repo.labels(image_id)
         size, halo = self.cfg.tile_size, 24
         context = random.random() < self.cfg.context_probability
@@ -51,20 +84,11 @@ class FilamentPatchDataset(Dataset):
         else:
             scale = random.uniform(0.85, 1.2)
             crop_size = int(round((size + 2 * halo) * scale))
-            yy, xx = np.nonzero(labels)
-            if (
-                len(yy)
-                and random.random() < self.cfg.positive_crop_probability
-            ):
-                chosen = random.randrange(len(yy))
-                cy, cx = int(yy[chosen]), int(xx[chosen])
-                cy += random.randint(-size // 4, size // 4)
-                cx += random.randint(-size // 4, size // 4)
-            else:
-                cy, cx = (
-                    random.randrange(image.shape[0]),
-                    random.randrange(image.shape[1]),
-                )
+            cy, cx = choose_crop_center(
+                labels, solar_support(raw_image), self.cfg
+            )
+            cy += random.randint(-size // 4, size // 4)
+            cx += random.randint(-size // 4, size // 4)
             y = int(
                 np.clip(cy - crop_size // 2, 0, image.shape[0] - crop_size)
             )
