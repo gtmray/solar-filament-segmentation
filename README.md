@@ -84,7 +84,7 @@ If you use this repository, please cite it as:
 ```bibtex
 @misc{gautam_solar_filament_segmentation,
 author = {Gautam, Rewan and Godar, Shiva Ram and Bhattarai, Sukirti},
-title = {Solar Filament Instance Segmentation},
+title = {Tracing the Sun's Faint Threads Through Solar Filament Instance Segmentation},
 howpublished = {GitHub repository},
 url = {https://github.com/gtmray/solar-filament-segmentation}
 }
